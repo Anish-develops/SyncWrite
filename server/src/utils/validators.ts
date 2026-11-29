@@ -64,7 +64,7 @@ export const renameFileSchema = z.object({
 
 export const saveReviewSchema = z.object({
   filePath: z.string().min(1),
-  provider: z.enum(['openai', 'gemini', 'anthropic']),
+  provider: z.enum(['openai', 'gemini', 'anthropic', 'groq']),
   comments: z.array(
     z.object({
       line: z.number().int().min(1),

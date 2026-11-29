@@ -4,25 +4,18 @@ import { useAIStore } from '../../store/aiStore';
 import { useEditorStore } from '../../store/editorStore';
 import { CompletionCache } from './CompletionCache';
 
-// Track the current in-flight request so we can cancel it
+// Track the current in-flight request and pending debounce promise so we cancel cleanly
 let activeAbortController: AbortController | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingResolve: ((value: string) => void) | null = null;
 
-// Characters that should trigger a completion after them
 const TRIGGER_CHARS = new Set([
   ' ', '\n', '\t', '.', '(', '{', '[', ',', ':', ';',
   '=', '+', '-', '*', '/', '>', '<', '|', '&', '!', '?',
 ]);
 
-/**
- * Determines whether we should trigger a completion at this position.
- * We skip completion when:
- * - The line is empty
- * - The user is in the middle of typing a word (wait for a space/punctuation)
- * - The prefix is too short (less than 10 characters of actual code)
- */
 function shouldTrigger(prefix: string): boolean {
-  if (!prefix || prefix.trim().length < 10) return false;
+  if (!prefix || prefix.trim().length < 5) return false;
 
   const lastChar = prefix[prefix.length - 1];
   if (!lastChar) return false;
@@ -36,11 +29,6 @@ function shouldTrigger(prefix: string): boolean {
   return false;
 }
 
-/**
- * Build a summary of other open files to give the AI better context.
- * Uses Monaco models when loaded, falling back to file paths.
- * Limited to 2000 characters total to keep the prompt small.
- */
 function getMultiFileContext(currentFilePath: string | null): string {
   const { openTabs } = useEditorStore.getState();
   if (openTabs.length <= 1) return '';
@@ -82,20 +70,33 @@ function getMultiFileContext(currentFilePath: string | null): string {
   return context;
 }
 
+function cancelPendingRequest() {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  if (pendingResolve) {
+    pendingResolve('');
+    pendingResolve = null;
+  }
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
+}
+
 export function createAIInlineCompletionProvider(
   language: string,
   onLoadingChange?: (loading: boolean) => void
 ): monaco.languages.InlineCompletionsProvider {
   return {
     async provideInlineCompletions(model, position, _context, token) {
-      // ---- Guard: Is AI completion enabled? ----
       const { provider, getApiKey, completionEnabled } = useAIStore.getState();
       if (!completionEnabled) return { items: [] };
 
       const apiKey = getApiKey(provider);
       if (!apiKey) return { items: [] };
 
-      // ---- Extract prefix & suffix ----
       const startLine = Math.max(1, position.lineNumber - 100);
       const endLine = Math.min(model.getLineCount(), position.lineNumber + 30);
 
@@ -113,10 +114,8 @@ export function createAIInlineCompletionProvider(
         endColumn: model.getLineMaxColumn(endLine),
       });
 
-      // ---- Guard: Should we trigger? ----
       if (!shouldTrigger(prefix)) return { items: [] };
 
-      // ---- Check cache first ----
       const cacheKey = CompletionCache.makeKey(prefix, suffix, language);
       const cached = CompletionCache.get(cacheKey);
       if (cached) {
@@ -136,17 +135,19 @@ export function createAIInlineCompletionProvider(
         };
       }
 
-      // ---- Cancel previous request ----
-      if (activeAbortController) {
-        activeAbortController.abort();
-      }
-      if (debounceTimer) {
-        clearTimeout(debounceTimer);
-      }
+      cancelPendingRequest();
 
-      // ---- Debounce: wait 500ms of idle ----
       const completionText = await new Promise<string>((resolve) => {
+        pendingResolve = resolve;
+
+        const cancelDisposable = token.onCancellationRequested(() => {
+          if (pendingResolve === resolve) {
+            cancelPendingRequest();
+          }
+        });
+
         debounceTimer = setTimeout(async () => {
+          debounceTimer = null;
           const controller = new AbortController();
           activeAbortController = controller;
 
@@ -190,7 +191,11 @@ export function createAIInlineCompletionProvider(
             console.warn('AI completion error:', err);
             resolve('');
           } finally {
+            cancelDisposable.dispose();
             onLoadingChange?.(false);
+            if (pendingResolve === resolve) {
+              pendingResolve = null;
+            }
             if (activeAbortController === controller) {
               activeAbortController = null;
             }

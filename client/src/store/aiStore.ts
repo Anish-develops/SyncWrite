@@ -6,7 +6,6 @@ interface AIState {
   completionEnabled: boolean;
   isReviewing: boolean;
   activeReviewComments: ReviewComment[];
-  // Acceptance tracking (Phase 3)
   completionsShown: number;
   completionsAccepted: number;
 
@@ -22,11 +21,34 @@ interface AIState {
   getAcceptanceRate: () => number;
 }
 
+function getEnvApiKey(provider: AIProvider): string {
+  if (provider === 'groq') {
+    return import.meta.env.VITE_GROQ_API_KEY || '';
+  }
+  return '';
+}
+
+function resolveInitialProvider(): AIProvider {
+  const stored = localStorage.getItem('syncwrite_ai_provider') as AIProvider | null;
+  const envDefault = import.meta.env.VITE_DEFAULT_AI_PROVIDER as AIProvider | undefined;
+
+  if (stored) {
+    // If user hasn't configured a key for the stored provider, prefer a preconfigured local test provider
+    const hasStoredKey =
+      !!localStorage.getItem(`syncwrite_ai_key_${stored}`) || !!getEnvApiKey(stored);
+    if (!hasStoredKey && envDefault && getEnvApiKey(envDefault)) {
+      return envDefault;
+    }
+    return stored;
+  }
+
+  return envDefault || 'openai';
+}
+
 export const useAIStore = create<AIState>((set, get) => ({
-  provider:
-    (localStorage.getItem('syncwrite_ai_provider') as AIProvider) || 'openai',
+  provider: resolveInitialProvider(),
   completionEnabled:
-    localStorage.getItem('syncwrite_completion_enabled') !== 'false', // default true
+    localStorage.getItem('syncwrite_completion_enabled') !== 'false',
   isReviewing: false,
   activeReviewComments: [],
   completionsShown: 0,
@@ -39,7 +61,7 @@ export const useAIStore = create<AIState>((set, get) => ({
 
   getApiKey: (prov) => {
     const target = prov || get().provider;
-    return localStorage.getItem(`syncwrite_ai_key_${target}`) || '';
+    return localStorage.getItem(`syncwrite_ai_key_${target}`) || getEnvApiKey(target);
   },
 
   setApiKey: (prov, key) => {

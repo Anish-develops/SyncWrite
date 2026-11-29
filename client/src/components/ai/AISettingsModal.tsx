@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAIStore } from '../../store/aiStore';
 import { AIProvider } from '@syncwrite/shared';
 import { Modal } from '../common/Modal';
@@ -27,6 +27,14 @@ export const AISettingsModal: React.FC<{ isOpen: boolean; onClose: () => void }>
   const [showKey, setShowKey] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<'success' | 'error' | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedProvider(provider);
+      setKey(getApiKey(provider));
+      setTestResult(null);
+    }
+  }, [isOpen, provider, getApiKey]);
 
   const handleProviderChange = (p: AIProvider) => {
     setSelectedProvider(p);
@@ -62,6 +70,20 @@ export const AISettingsModal: React.FC<{ isOpen: boolean; onClose: () => void }>
           messages: [{ role: 'user', content: 'Reply with "ok"' }],
           max_tokens: 3,
         });
+      } else if (selectedProvider === 'groq') {
+        const { default: OpenAI } = await import('openai');
+        const { GROQ_BASE_URL, GROQ_DEFAULT_MODEL } = await import('./providers/groq');
+        const groq = new OpenAI({
+          apiKey: key.trim(),
+          baseURL: GROQ_BASE_URL,
+          dangerouslyAllowBrowser: true,
+        });
+        await groq.chat.completions.create({
+          model: GROQ_DEFAULT_MODEL,
+          messages: [{ role: 'user', content: 'Reply with "ok"' }],
+          max_completion_tokens: 32,
+          reasoning_effort: 'low',
+        } as any);
       } else if (selectedProvider === 'gemini') {
         const { GoogleGenerativeAI } = await import('@google/generative-ai');
         const genAI = new GoogleGenerativeAI(key.trim());
@@ -94,12 +116,16 @@ export const AISettingsModal: React.FC<{ isOpen: boolean; onClose: () => void }>
   };
 
   const providerInfo: Record<AIProvider, { label: string; hint: string }> = {
+    groq: {
+      label: 'Groq (Free)',
+      hint: 'Uses openai/gpt-oss-120b on Groq (ultra-fast free tier)',
+    },
     openai: {
       label: 'OpenAI',
       hint: 'Uses gpt-4o-mini (~$0.15 per 1M input tokens)',
     },
     gemini: {
-      label: 'Google Gemini',
+      label: 'Gemini',
       hint: 'Uses gemini-2.0-flash-lite (free tier available)',
     },
     anthropic: {
@@ -118,7 +144,7 @@ export const AISettingsModal: React.FC<{ isOpen: boolean; onClose: () => void }>
             <div>
               <p className="text-xs font-semibold text-text-primary">AI Autocomplete</p>
               <p className="text-[10px] text-text-tertiary">
-                Inline code suggestions while you type
+                Inline code suggestions while you type (Alt+\ to trigger)
               </p>
             </div>
           </div>
@@ -141,12 +167,12 @@ export const AISettingsModal: React.FC<{ isOpen: boolean; onClose: () => void }>
           <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider block mb-2">
             Select Provider
           </label>
-          <div className="grid grid-cols-3 gap-2">
-            {(['openai', 'gemini', 'anthropic'] as AIProvider[]).map((p) => (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(['groq', 'openai', 'gemini', 'anthropic'] as AIProvider[]).map((p) => (
               <button
                 key={p}
                 onClick={() => handleProviderChange(p)}
-                className={`py-2 px-3 text-xs font-medium rounded capitalize border transition-colors ${
+                className={`py-2 px-2.5 text-xs font-medium rounded border transition-colors ${
                   selectedProvider === p
                     ? 'border-accent bg-accent/10 text-accent font-semibold'
                     : 'border-border bg-surface-raised text-text-secondary hover:text-text-primary'
@@ -209,11 +235,11 @@ export const AISettingsModal: React.FC<{ isOpen: boolean; onClose: () => void }>
         <p className="text-[11px] text-text-tertiary leading-normal">
           <Key className="w-3.5 h-3.5 inline mr-1 text-accent" />
           Keys are stored <strong>strictly on your local device</strong> via localStorage.
-          Requests to OpenAI and Gemini are sent directly from your browser. Anthropic
+          Requests to Groq, OpenAI, and Gemini are sent directly from your browser. Anthropic
           requests are proxied through the server without storing your key.
         </p>
 
-        {/* Acceptance rate (shown only when there's data) */}
+        {/* Acceptance rate */}
         {completionsShown > 0 && (
           <div className="text-[11px] text-text-tertiary border-t border-border pt-2">
             <Sparkles className="w-3 h-3 inline mr-1 text-accent" />

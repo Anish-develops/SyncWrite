@@ -2,6 +2,7 @@ import { AIProvider, ReviewComment } from '@syncwrite/shared';
 import { getOpenAICompletion, getOpenAIReview } from './openai';
 import { getGeminiCompletion, getGeminiReview } from './gemini';
 import { getAnthropicCompletion, getAnthropicReview } from './anthropic';
+import { getGroqCompletion, getGroqReview } from './groq';
 
 export const AIProviderService = {
   async getCompletion(
@@ -21,6 +22,8 @@ export const AIProviderService = {
         return await getGeminiCompletion(apiKey, prefix, suffix, language, signal);
       } else if (provider === 'anthropic') {
         return await getAnthropicCompletion(apiKey, prefix, suffix, language, signal);
+      } else if (provider === 'groq') {
+        return await getGroqCompletion(apiKey, prefix, suffix, language, signal);
       }
     } catch (err: any) {
       // Re-throw AbortError so the caller can handle it
@@ -46,6 +49,8 @@ export const AIProviderService = {
       return getGeminiReview(apiKey, code, language);
     } else if (provider === 'anthropic') {
       return getAnthropicReview(apiKey, code, language);
+    } else if (provider === 'groq') {
+      return getGroqReview(apiKey, code, language);
     }
 
     return [];

@@ -38,6 +38,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [completionLoading, setCompletionLoading] = useState(false);
+  const [isEditorMounted, setIsEditorMounted] = useState(false);
   const [initialContent, setInitialContent] = useState('');
   const language = filePath ? detectLanguage(filePath) : 'plaintext';
 
@@ -103,19 +104,29 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     };
   }, [filePath, projectId, socket]);
 
+  // Register AI InlineCompletionProvider whenever the active file language changes
+  useEffect(() => {
+    const monacoInstance = monacoRef.current;
+    if (!isEditorMounted || !monacoInstance || !filePath) return;
+
+    const disposable = monacoInstance.languages.registerInlineCompletionsProvider(
+      language,
+      createAIInlineCompletionProvider(language, setCompletionLoading)
+    );
+
+    return () => {
+      disposable.dispose();
+    };
+  }, [language, isEditorMounted, filePath]);
+
   // Handle Monaco Editor mount
   const handleEditorDidMount: OnMount = (editor, monacoInstance) => {
     editorRef.current = editor;
     monacoRef.current = monacoInstance;
+    setIsEditorMounted(true);
 
     registerMonacoThemes();
     monacoInstance.editor.setTheme(theme === 'dark' ? 'workshop-dark' : 'workshop-light');
-
-    // Register AI InlineCompletionProvider for this language
-    monacoInstance.languages.registerInlineCompletionsProvider(
-      language,
-      createAIInlineCompletionProvider(language, setCompletionLoading)
-    );
 
     // Override the acceptInlineSuggestion command to track acceptances
     const originalAccept = editor.getAction('editor.action.inlineSuggest.commit');

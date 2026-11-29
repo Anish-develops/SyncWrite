@@ -1,4 +1,4 @@
-export type AIProvider = 'openai' | 'gemini' | 'anthropic';
+export type AIProvider = 'openai' | 'gemini' | 'anthropic' | 'groq';
 
 export type ReviewSeverity = 'error' | 'warning' | 'info';
 
