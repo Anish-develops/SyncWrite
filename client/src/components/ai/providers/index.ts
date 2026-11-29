@@ -9,19 +9,22 @@ export const AIProviderService = {
     apiKey: string,
     prefix: string,
     suffix: string,
-    language: string
+    language: string,
+    signal?: AbortSignal
   ): Promise<string> {
     if (!apiKey) return '';
 
     try {
       if (provider === 'openai') {
-        return await getOpenAICompletion(apiKey, prefix, suffix, language);
+        return await getOpenAICompletion(apiKey, prefix, suffix, language, signal);
       } else if (provider === 'gemini') {
-        return await getGeminiCompletion(apiKey, prefix, suffix, language);
+        return await getGeminiCompletion(apiKey, prefix, suffix, language, signal);
       } else if (provider === 'anthropic') {
-        return await getAnthropicCompletion(apiKey, prefix, suffix, language);
+        return await getAnthropicCompletion(apiKey, prefix, suffix, language, signal);
       }
-    } catch (err) {
+    } catch (err: any) {
+      // Re-throw AbortError so the caller can handle it
+      if (err?.name === 'AbortError') throw err;
       console.warn('AI autocomplete error:', err);
     }
     return '';

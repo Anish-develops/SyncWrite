@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useProjectStore } from '../../store/projectStore';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useAIStore } from '../../store/aiStore';
 import { useEditorStore } from '../../store/editorStore';
 import { UserAvatar } from '../collaboration/UserAvatar';
 import { PresencePanel } from '../collaboration/PresencePanel';
@@ -20,6 +21,7 @@ import {
   Sparkles,
   LogOut,
   FolderTree,
+  Zap,
 } from 'lucide-react';
 import { Button } from '../common/Button';
 
@@ -32,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({ onTriggerAIReview, isReviewing =
   const { currentProject, onlineUsers } = useProjectStore();
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme } = useSettingsStore();
+  const { completionEnabled, setCompletionEnabled } = useAIStore();
   const {
     showTerminal,
     toggleTerminal,
@@ -82,6 +85,19 @@ export const Header: React.FC<HeaderProps> = ({ onTriggerAIReview, isReviewing =
 
         {/* AI Review button */}
         <AIReviewTrigger onTrigger={onTriggerAIReview} isLoading={isReviewing} />
+
+        {/* AI Completion toggle */}
+        <button
+          onClick={() => setCompletionEnabled(!completionEnabled)}
+          className={`p-1.5 rounded transition-colors ${
+            completionEnabled
+              ? 'bg-accent/15 text-accent'
+              : 'text-text-secondary hover:text-text-primary hover:bg-surface-sunken'
+          }`}
+          title={completionEnabled ? 'Disable AI Autocomplete' : 'Enable AI Autocomplete'}
+        >
+          <Zap className="w-4 h-4" />
+        </button>
 
         {/* AI Settings button */}
         <button

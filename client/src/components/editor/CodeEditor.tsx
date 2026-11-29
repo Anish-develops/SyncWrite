@@ -7,6 +7,7 @@ import { WS_EVENTS, ReviewComment, EditEvent } from '@syncwrite/shared';
 import { detectLanguage } from '../../utils/languageDetect';
 import { registerMonacoThemes } from './MonacoConfig';
 import { createAIInlineCompletionProvider } from './AICompletionProvider';
+import { CompletionStatusIndicator } from './CompletionStatusIndicator';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useAIStore } from '../../store/aiStore';
 import { useEditorStore } from '../../store/editorStore';
@@ -36,6 +37,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const { setTabDirty } = useEditorStore();
 
   const [loading, setLoading] = useState(false);
+  const [completionLoading, setCompletionLoading] = useState(false);
   const [initialContent, setInitialContent] = useState('');
   const language = filePath ? detectLanguage(filePath) : 'plaintext';
 
@@ -112,8 +114,23 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     // Register AI InlineCompletionProvider for this language
     monacoInstance.languages.registerInlineCompletionsProvider(
       language,
-      createAIInlineCompletionProvider(language)
+      createAIInlineCompletionProvider(language, setCompletionLoading)
     );
+
+    // Override the acceptInlineSuggestion command to track acceptances
+    const originalAccept = editor.getAction('editor.action.inlineSuggest.commit');
+    if (originalAccept) {
+      editor.addAction({
+        id: 'syncwrite.acceptCompletion',
+        label: 'Accept AI Completion',
+        keybindings: [monacoInstance.KeyCode.Tab],
+        precondition: 'inlineSuggestionVisible',
+        run: () => {
+          useAIStore.getState().trackCompletionAccepted();
+          editor.trigger('keyboard', 'editor.action.inlineSuggest.commit', {});
+        },
+      });
+    }
 
     // Context menu item: "Discuss this line in chat"
     editor.addAction({
@@ -133,6 +150,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     // Keyboard shortcut: Ctrl+S to save
     editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyS, () => {
       handleManualSave();
+    });
+
+    // Keyboard shortcut: Alt+\ to manually trigger AI completion
+    editor.addCommand(monacoInstance.KeyMod.Alt | monacoInstance.KeyCode.Backslash, () => {
+      editor.trigger('keyboard', 'editor.action.inlineSuggest.trigger', {});
     });
 
     // Listen to local content changes and broadcast to Yjs
@@ -245,6 +267,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           inlineSuggest: { enabled: true },
         }}
       />
+      <CompletionStatusIndicator isLoading={completionLoading} />
     </div>
   );
 };
